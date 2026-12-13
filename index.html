@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<title>Private document</title><link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light}
+html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#f4f5f5;color:#2a3035}
+.gate{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}
+form{background:#fff;border:1px solid #dfe3e4;border-radius:10px;padding:28px 26px;width:100%;max-width:380px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+h1{font-size:19px;margin:0 0 6px;font-weight:650}
+p{margin:0 0 18px;font-size:14px;line-height:1.5;color:#59636a}
+label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+input[type=password],input[type=text]{width:100%;box-sizing:border-box;font-size:16px;padding:11px 12px;border:1px solid #c9d0d2;border-radius:7px;outline:none}
+input:focus{border-color:#2a3035;box-shadow:0 0 0 3px rgba(42,48,53,.12)}
+.row{display:flex;align-items:center;gap:8px;margin:12px 0 18px;font-size:13px;color:#59636a}
+button{width:100%;font-size:15px;font-weight:600;padding:11px;border:0;border-radius:7px;background:#2a3035;color:#fff;cursor:pointer}
+button[disabled]{opacity:.6;cursor:progress}
+.msg{min-height:20px;margin:12px 0 0;font-size:13px;color:#a32a1e}
+.small{font-size:12px;color:#7a848a;margin-top:14px}
+</style></head>
+<body><div class="gate" id="gate"><form id="f" autocomplete="on">
+<h1>Private document</h1>
+<p>This page is private. Enter the passcode you were given.</p>
+<label for="pw">Passcode</label>
+<input id="pw" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
+<div class="row"><input id="keep" type="checkbox" checked><label for="keep" style="margin:0;font-weight:400">Keep unlocked in this tab</label></div>
+<button id="go" type="submit">Open</button>
+<div class="msg" id="msg" role="status" aria-live="polite"></div>
+<div class="small" id="req" hidden>This page needs a current browser (Chrome, Edge, Safari or Firefox).</div>
+</form></div>
+<script>
+(function(){
+const SALT="zu510DlN0GCxzpPgjhwWhw==", ITER=600000, VER="4b986b14";
+const $=id=>document.getElementById(id);
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const norm=p=>p.trim().toLowerCase().replace(/[\s_\-]+/g,'-');
+if(!(window.crypto&&crypto.subtle&&window.DecompressionStream)){ $('req').hidden=false; $('go').disabled=true; return; }
+async function derive(p){
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(norm(p)),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:b64(SALT),iterations:ITER},base,{name:'AES-GCM',length:256},true,['decrypt']);
+}
+async function dec(key,buf){ const u=new Uint8Array(buf); return crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},key,u.slice(12)); }
+async function get(url){ const r=await fetch(url,{cache:'no-cache'}); if(!r.ok) throw new Error('fetch '+url+' '+r.status); return r.arrayBuffer(); }
+async function gunzip(buf){ const s=new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip')); return new Response(s).text(); }
+async function open(key){
+  const P=JSON.parse(await gunzip(await dec(key,await get('p.bin?v='+VER))));
+  const cache={};
+  window.BRIEF_ASSET=function(path){
+    if(!cache[path]){ const m=P.amap[path]; if(!m) return Promise.reject(new Error('missing '+path));
+      cache[path]=get('a/'+m.id+'.bin?v='+VER).then(b=>dec(key,b)).then(d=>URL.createObjectURL(new Blob([d],{type:m.type}))); }
+    return cache[path];
+  };
+  const [lat,ext]=await Promise.all([BRIEF_ASSET('fonts/TikTokSans-var-latin.woff2'),BRIEF_ASSET('fonts/TikTokSans-var-latin-ext.woff2')]);
+  const st=document.createElement('style'); st.textContent=P.font_css_tpl.replace('__LATIN__',lat).replace('__EXT__',ext)+'\n'+P.css; document.head.appendChild(st);
+  window.BRIEF_DATA=P.data;
+  document.title=P.title;
+  document.body.innerHTML=P.shell;
+  const sc=document.createElement('script'); sc.textContent=P.js; document.body.appendChild(sc);
+}
+async function remember(key){ try{ const raw=await crypto.subtle.exportKey('raw',key); sessionStorage.setItem('k_'+VER,btoa(String.fromCharCode(...new Uint8Array(raw)))); }catch(e){} }
+async function auto(){
+  let k=null; try{ k=sessionStorage.getItem('k_'+VER); }catch(e){}
+  if(!k) return false;
+  try{ const key=await crypto.subtle.importKey('raw',b64(k),{name:'AES-GCM'},false,['decrypt']); await open(key); return true; }
+  catch(e){ try{ sessionStorage.removeItem('k_'+VER); }catch(_){} return false; }
+}
+$('f').addEventListener('submit',async ev=>{
+  ev.preventDefault(); const p=$('pw').value; if(!p) return; const keep=$('keep').checked;
+  $('go').disabled=true; $('msg').style.color='#59636a'; $('msg').textContent='Opening…';
+  let key;
+  try{ key=await derive(p); await open(key); }
+  catch(e){ $('go').disabled=false; $('msg').style.color='#a32a1e';
+    $('msg').textContent=(e&&e.name==='OperationError')?'That passcode did not work. Check it and try again.':'The page could not be opened. Check your connection and try again.';
+    if(!(e&&e.name==='OperationError')) console.error(e); return; }
+  if(keep) remember(key);
+});
+auto().then(ok=>{ if(!ok) $('pw').focus(); });
+})();
+</script></body></html>
