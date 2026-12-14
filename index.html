@@ -21,8 +21,9 @@ button[disabled]{opacity:.6;cursor:progress}
 .small{font-size:12px;color:#7a848a;margin-top:14px}
 </style></head>
 <body><div class="gate" id="gate"><form id="f" autocomplete="on">
-<h1>FCD Design</h1>
-<p>Enter the passcode you were given.</p>
+<img src="logo.svg" alt="Fortius Clinic Dublin" style="display:block;height:96px;width:auto;margin:0 auto 18px">
+<h1 style="text-align:center">FCD Design</h1>
+<p style="text-align:center">Enter the passcode you were given.</p>
 <label for="pw">Passcode</label>
 <input id="pw" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
 <div class="row"><input id="keep" type="checkbox" checked><label for="keep" style="margin:0;font-weight:400">Stay signed in on this device</label></div>
@@ -32,7 +33,7 @@ button[disabled]{opacity:.6;cursor:progress}
 </form></div>
 <script>
 (function(){
-const SLOTS=[{"salt": "ocdEFf77siTFMzWihmZFgg==", "iv": "KQaX0w5yZKI+UKBk", "ct": "2qL88gsWtcuV3V9k2e2/au2sje42FeNTgYkgRRjEmzR7NvEtto30O3F37Tc2HYfF"}, {"salt": "D4BpFAL+UjggftOnpY4DVQ==", "iv": "x6Ccpn+YYXbgwamm", "ct": "wp/utBYlXd11hQZFldoOeinywJcAGrZAa0kaqJ6WslyMmxsNNq6bxsS2LkqfROZH"}], ITER=600000, VER="33904a9a";
+const SLOTS=[{"salt": "stvzae35vn1SPxBmOJ49bw==", "iv": "HDrwtpj0GTnV9pa8", "ct": "bOoZ8Yoq1hmVZR66s2ZpNNCOQJJmdSWYmP2IbfU0iey/znnbW+wkkO/EKJg69aFk"}, {"salt": "mPqP3ZBMb3GoseWom27FyA==", "iv": "X1WeiR4sSNJgsajd", "ct": "nzy35/MG3h5UfEUtgP6T11A1vZ/4QVeRmZbMqQtn+bpyeoFbgUoO4qGgyu3T6xWA"}], ITER=600000, VER="e0f3128d";
 const $=id=>document.getElementById(id);
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const norm=p=>p.trim().toLowerCase().replace(/[\s_\-]+/g,'-');
@@ -86,5 +87,23 @@ $('f').addEventListener('submit',async ev=>{
   remember(key,keep);
 });
 auto().then(ok=>{ if(!ok) $('pw').focus(); });
+// updates: compare the running version with the published one; reload quietly, or offer a bar while a note is being typed
+let bar=null;
+function typing(){ const a=document.activeElement; return a&&(a.tagName==='TEXTAREA'||a.tagName==='INPUT')&&a.value; }
+function go(v){ location.replace(location.pathname+'?v='+v+location.hash); }
+async function check(){
+  try{ const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'}); if(!r.ok) return; const v=(await r.json()).v;
+    if(!v||v===VER) return;
+    if(!typing()) return go(v);
+    if(bar) return; bar=document.createElement('div');
+    bar.setAttribute('role','status');
+    bar.style.cssText='position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99;background:#284045;color:#fff;padding:10px 12px 10px 16px;border-radius:10px;display:flex;gap:12px;align-items:center;font:600 14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25)';
+    bar.innerHTML='A new version is ready <button style="width:auto;padding:8px 14px;background:#fff;color:#284045;border-radius:7px">Update now</button>';
+    bar.querySelector('button').onclick=()=>go(v); document.body.appendChild(bar);
+  }catch(e){}
+}
+window.FCD_VER=VER; check(); setInterval(check,5*60*1000);
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') check(); });
+window.addEventListener('pageshow',e=>{ if(e.persisted) check(); });
 })();
 </script></body></html>
