@@ -12,7 +12,7 @@ form{background:#fff;border:1px solid #dfe3e4;border-radius:10px;padding:28px 26
 h1{font-size:19px;margin:0 0 6px;font-weight:650}
 p{margin:0 0 18px;font-size:14px;line-height:1.5;color:#59636a}
 label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
-input[type=password],input[type=text]{width:100%;box-sizing:border-box;font-size:16px;padding:11px 12px;border:1px solid #c9d0d2;border-radius:7px;outline:none}
+input[type=password],input[type=text],input[type=email]{width:100%;box-sizing:border-box;font-size:16px;padding:11px 12px;border:1px solid #c9d0d2;border-radius:7px;outline:none}
 input:focus{border-color:#2a3035;box-shadow:0 0 0 3px rgba(42,48,53,.12)}
 .row{display:flex;align-items:center;gap:8px;margin:12px 0 18px;font-size:13px;color:#59636a}
 button{width:100%;font-size:15px;font-weight:600;padding:11px;border:0;border-radius:7px;background:#284045;color:#fff;cursor:pointer}
@@ -23,33 +23,27 @@ button[disabled]{opacity:.6;cursor:progress}
 <body><div class="gate" id="gate"><form id="f" autocomplete="on">
 <img src="logo.svg" alt="Fortius Clinic Dublin" style="display:block;height:96px;width:auto;margin:0 auto 18px">
 <h1 style="text-align:center">FCD Design</h1>
-<p style="text-align:center">Enter the passcode you were given.</p>
-<label for="pw">Passcode</label>
-<input id="pw" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
-<div class="row"><input id="keep" type="checkbox" checked><label for="keep" style="margin:0;font-weight:400">Stay signed in on this device</label></div>
-<button id="go" type="submit">Open</button>
+<p style="text-align:center" id="lead">Sign in with your email. We'll send you a six-digit code.</p>
+<div id="s1"><label for="em">Email</label>
+<input id="em" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" inputmode="email">
+<button id="go" type="submit" style="margin-top:16px">Email me a code</button></div>
+<div id="s2" hidden><label for="code">Code from your email</label>
+<input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10">
+<button id="go2" type="submit" style="margin-top:16px">Sign in</button>
+<p class="small" style="text-align:center;margin-top:12px"><a href="#" id="other" style="color:#284045">Use another email</a> · <a href="#" id="again" style="color:#284045">Send a new code</a></p></div>
 <div class="msg" id="msg" role="status" aria-live="polite"></div>
 <div class="small" id="req" hidden>This page needs a current browser (Chrome, Edge, Safari or Firefox).</div>
 </form></div>
 <script>
 (function(){
-const SLOTS=[{"salt": "3cpHp8wYjM9mhCRkGJYl6A==", "iv": "SNJgLDUqslEDhiCT", "ct": "Df2dx38RWJMqgPTiSzbZyUJCLhPyFeC/sCuvsE5SspF+dIltsRqWE35fa1s1r8uv"}, {"salt": "Yhlyaxw4tduOtGZ7aW6BbQ==", "iv": "FK3NaMz05oYjDQPo", "ct": "LgQ7Cuec8G5UmwPWRLd+0NugTmQ9pQPg4ofHQpyOMy5uefWc4oQ4HOJozRbEr9PH"}], ITER=600000, VER="5024cb73";
+const VER="2fcc425c", SB="https://ttegfvklqnsdsyhmbhmn.supabase.co", SK="sb_publishable_QYQQDhVH2MNYjGJlgb3hOg_9DYWGLha";
 const $=id=>document.getElementById(id);
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-const norm=p=>p.trim().toLowerCase().replace(/[\s_\-]+/g,'-');
 if(!(window.crypto&&crypto.subtle&&window.DecompressionStream)){ $('req').hidden=false; $('go').disabled=true; return; }
-async function derive(p){
-  // each passcode unwraps the same random content key; try every slot
-  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(norm(p)),'PBKDF2',false,['deriveKey']);
-  const salts=[...new Set(SLOTS.map(s=>s.salt))]; let last=null;
-  for(const salt of salts){
-    const w=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:b64(salt),iterations:ITER},base,{name:'AES-GCM',length:256},false,['decrypt']);
-    for(const sl of SLOTS.filter(x=>x.salt===salt)){
-      try{ const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(sl.iv)},w,b64(sl.ct));
-        return crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},true,['decrypt']); }catch(e){ last=e; }
-    }
-  }
-  throw last||new DOMException('bad','OperationError');
+async function call(path,body,token){
+  const h={apikey:SK,'Content-Type':'application/json'}; if(token) h.Authorization='Bearer '+token;
+  const r=await fetch(SB+path,{method:'POST',headers:h,body:JSON.stringify(body||{})}); const j=await r.json().catch(()=>({}));
+  if(!r.ok){ const e=new Error(j.error||j.msg||j.message||j.error_description||'failed'); e.status=r.status; throw e; } return j;
 }
 async function dec(key,buf){ const u=new Uint8Array(buf); return crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},key,u.slice(12)); }
 async function get(url){ const r=await fetch(url,{cache:'no-cache'}); if(!r.ok) throw new Error('fetch '+url+' '+r.status); return r.arrayBuffer(); }
@@ -76,17 +70,26 @@ async function auto(){
   try{ const key=await crypto.subtle.importKey('raw',b64(k),{name:'AES-GCM'},false,['decrypt']); await open(key); return true; }
   catch(e){ try{ sessionStorage.removeItem('fcd_k'); localStorage.removeItem('fcd_k'); }catch(_){} return false; }
 }
-$('f').addEventListener('submit',async ev=>{
-  ev.preventDefault(); const p=$('pw').value; if(!p) return; const keep=$('keep').checked;
-  $('go').disabled=true; $('msg').style.color='#59636a'; $('msg').textContent='Opening…';
-  let key;
-  try{ key=await derive(p); await open(key); }
-  catch(e){ $('go').disabled=false; $('msg').style.color='#a32a1e';
-    $('msg').textContent=(e&&e.name==='OperationError')?'That passcode did not work. Check it and try again.':'The page could not be opened. Check your connection and try again.';
-    if(!(e&&e.name==='OperationError')) console.error(e); return; }
-  remember(key,keep);
-});
-auto().then(ok=>{ if(!ok) $('pw').focus(); });
+let EM='';
+function step(n){ $('s1').hidden=n!==1; $('s2').hidden=n!==2; (n===1?$('em'):$('code')).focus(); }
+function say(t,err){ $('msg').style.color=err?'#a32a1e':'#59636a'; $('msg').textContent=t; }
+async function send(){ const e=$('em').value.trim().toLowerCase(); if(!e) return; EM=e; $('go').disabled=true; say('Sending your code…');
+  try{ await call('/functions/v1/send-code',{email:e}); step(2); say('Check your inbox (and junk) for a six-digit code.'); }
+  catch(err){ say(err.status===403?'This email is not on the FCD Design list. Ask Andrew Hall or Ronan Kearney to add you.':(err.status===429?err.message:'The code could not be sent. Check your connection and try again.'),true); }
+  $('go').disabled=false; }
+async function verify(){ const c=$('code').value.replace(/\s/g,''); if(!c) return; $('go2').disabled=true; say('Signing in…');
+  try{
+    const j=await call('/auth/v1/verify',{type:'email',email:EM,token:c});
+    try{ localStorage.setItem('fdbrief.sess',JSON.stringify({at:j.access_token,rt:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000,email:(j.user&&j.user.email)||EM})); localStorage.removeItem('fdbrief.me'); }catch(_){}
+    let k; try{ k=await call('/rest/v1/rpc/content_key',{},j.access_token); }catch(e2){ say('This account is not active. Ask Andrew Hall or Ronan Kearney.',true); $('go2').disabled=false; return; }
+    const key=await crypto.subtle.importKey('raw',b64(k),{name:'AES-GCM'},true,['decrypt']);
+    say('Opening…'); await open(key); remember(key,true);
+  }catch(err){ $('go2').disabled=false; say(/expired|invalid|otp/i.test(err.message)?'That code did not work. Check it, or send a new one.':'Sign-in failed. Check your connection and try again.',true); }
+}
+$('f').addEventListener('submit',ev=>{ ev.preventDefault(); if(!$('s1').hidden) send(); else verify(); });
+$('other').addEventListener('click',ev=>{ ev.preventDefault(); $('code').value=''; say(''); step(1); });
+$('again').addEventListener('click',ev=>{ ev.preventDefault(); $('em').value=EM; step(1); send(); });
+auto().then(ok=>{ if(!ok) $('em').focus(); });
 // updates: compare the running version with the published one; reload quietly, or offer a bar while a note is being typed
 let bar=null;
 function typing(){ const a=document.activeElement; return a&&(a.tagName==='TEXTAREA'||a.tagName==='INPUT')&&a.value; }
