@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
-<title>Private document</title><link rel="icon" href="data:,">
+<title>FCD Design</title><link rel="icon" href="favicon-64.png"><link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FCD Design"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#284045">
 <style>
 :root{color-scheme:light}
 html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#f4f5f5;color:#2a3035}
@@ -13,24 +15,24 @@ label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
 input[type=password],input[type=text]{width:100%;box-sizing:border-box;font-size:16px;padding:11px 12px;border:1px solid #c9d0d2;border-radius:7px;outline:none}
 input:focus{border-color:#2a3035;box-shadow:0 0 0 3px rgba(42,48,53,.12)}
 .row{display:flex;align-items:center;gap:8px;margin:12px 0 18px;font-size:13px;color:#59636a}
-button{width:100%;font-size:15px;font-weight:600;padding:11px;border:0;border-radius:7px;background:#2a3035;color:#fff;cursor:pointer}
+button{width:100%;font-size:15px;font-weight:600;padding:11px;border:0;border-radius:7px;background:#284045;color:#fff;cursor:pointer}
 button[disabled]{opacity:.6;cursor:progress}
 .msg{min-height:20px;margin:12px 0 0;font-size:13px;color:#a32a1e}
 .small{font-size:12px;color:#7a848a;margin-top:14px}
 </style></head>
 <body><div class="gate" id="gate"><form id="f" autocomplete="on">
-<h1>Private document</h1>
-<p>This page is private. Enter the passcode you were given.</p>
+<h1>FCD Design</h1>
+<p>Enter the passcode you were given.</p>
 <label for="pw">Passcode</label>
 <input id="pw" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
-<div class="row"><input id="keep" type="checkbox" checked><label for="keep" style="margin:0;font-weight:400">Keep unlocked in this tab</label></div>
+<div class="row"><input id="keep" type="checkbox" checked><label for="keep" style="margin:0;font-weight:400">Stay signed in on this device</label></div>
 <button id="go" type="submit">Open</button>
 <div class="msg" id="msg" role="status" aria-live="polite"></div>
 <div class="small" id="req" hidden>This page needs a current browser (Chrome, Edge, Safari or Firefox).</div>
 </form></div>
 <script>
 (function(){
-const SLOTS=[{"salt": "G6hwVCc/gPmBG65xep3OWA==", "iv": "9K96SDF6z7KKq11v", "ct": "s3HBb5NcUq2xd/d6pGLhGXDlMRQJsceDcHMD+YY74hNvEknMqrm3oLCVIO2JP/T+"}, {"salt": "sJOQy34lF3B649luPNcyXA==", "iv": "zhk4GWiUuhmuDJA5", "ct": "STf274S8zVC0HqbY2hI+oASyMukxsavIRPnBosQxIdg0IndA8giCpazYl2g+SdKk"}], ITER=600000, VER="d3c7eb25";
+const SLOTS=[{"salt": "ocdEFf77siTFMzWihmZFgg==", "iv": "KQaX0w5yZKI+UKBk", "ct": "2qL88gsWtcuV3V9k2e2/au2sje42FeNTgYkgRRjEmzR7NvEtto30O3F37Tc2HYfF"}, {"salt": "D4BpFAL+UjggftOnpY4DVQ==", "iv": "x6Ccpn+YYXbgwamm", "ct": "wp/utBYlXd11hQZFldoOeinywJcAGrZAa0kaqJ6WslyMmxsNNq6bxsS2LkqfROZH"}], ITER=600000, VER="33904a9a";
 const $=id=>document.getElementById(id);
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const norm=p=>p.trim().toLowerCase().replace(/[\s_\-]+/g,'-');
@@ -66,12 +68,12 @@ async function open(key){
   document.body.innerHTML=P.shell;
   const sc=document.createElement('script'); sc.textContent=P.js; document.body.appendChild(sc);
 }
-async function remember(key){ try{ const raw=await crypto.subtle.exportKey('raw',key); sessionStorage.setItem('k_'+VER,btoa(String.fromCharCode(...new Uint8Array(raw)))); }catch(e){} }
+async function remember(key,device){ try{ const raw=btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey('raw',key)))); sessionStorage.setItem('fcd_k',raw); if(device) localStorage.setItem('fcd_k',raw); }catch(e){} }
 async function auto(){
-  let k=null; try{ k=sessionStorage.getItem('k_'+VER); }catch(e){}
+  let k=null; try{ k=sessionStorage.getItem('fcd_k')||localStorage.getItem('fcd_k'); }catch(e){}
   if(!k) return false;
   try{ const key=await crypto.subtle.importKey('raw',b64(k),{name:'AES-GCM'},false,['decrypt']); await open(key); return true; }
-  catch(e){ try{ sessionStorage.removeItem('k_'+VER); }catch(_){} return false; }
+  catch(e){ try{ sessionStorage.removeItem('fcd_k'); localStorage.removeItem('fcd_k'); }catch(_){} return false; }
 }
 $('f').addEventListener('submit',async ev=>{
   ev.preventDefault(); const p=$('pw').value; if(!p) return; const keep=$('keep').checked;
@@ -81,7 +83,7 @@ $('f').addEventListener('submit',async ev=>{
   catch(e){ $('go').disabled=false; $('msg').style.color='#a32a1e';
     $('msg').textContent=(e&&e.name==='OperationError')?'That passcode did not work. Check it and try again.':'The page could not be opened. Check your connection and try again.';
     if(!(e&&e.name==='OperationError')) console.error(e); return; }
-  if(keep) remember(key);
+  remember(key,keep);
 });
 auto().then(ok=>{ if(!ok) $('pw').focus(); });
 })();
