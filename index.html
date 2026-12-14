@@ -30,14 +30,23 @@ button[disabled]{opacity:.6;cursor:progress}
 </form></div>
 <script>
 (function(){
-const SALT="/TyiGfTm8SEF4NyvFirPrg==", ITER=600000, VER="e59fbcc8";
+const SLOTS=[{"salt": "G6hwVCc/gPmBG65xep3OWA==", "iv": "9K96SDF6z7KKq11v", "ct": "s3HBb5NcUq2xd/d6pGLhGXDlMRQJsceDcHMD+YY74hNvEknMqrm3oLCVIO2JP/T+"}, {"salt": "sJOQy34lF3B649luPNcyXA==", "iv": "zhk4GWiUuhmuDJA5", "ct": "STf274S8zVC0HqbY2hI+oASyMukxsavIRPnBosQxIdg0IndA8giCpazYl2g+SdKk"}], ITER=600000, VER="d3c7eb25";
 const $=id=>document.getElementById(id);
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const norm=p=>p.trim().toLowerCase().replace(/[\s_\-]+/g,'-');
 if(!(window.crypto&&crypto.subtle&&window.DecompressionStream)){ $('req').hidden=false; $('go').disabled=true; return; }
 async function derive(p){
+  // each passcode unwraps the same random content key; try every slot
   const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(norm(p)),'PBKDF2',false,['deriveKey']);
-  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:b64(SALT),iterations:ITER},base,{name:'AES-GCM',length:256},true,['decrypt']);
+  const salts=[...new Set(SLOTS.map(s=>s.salt))]; let last=null;
+  for(const salt of salts){
+    const w=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:b64(salt),iterations:ITER},base,{name:'AES-GCM',length:256},false,['decrypt']);
+    for(const sl of SLOTS.filter(x=>x.salt===salt)){
+      try{ const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(sl.iv)},w,b64(sl.ct));
+        return crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},true,['decrypt']); }catch(e){ last=e; }
+    }
+  }
+  throw last||new DOMException('bad','OperationError');
 }
 async function dec(key,buf){ const u=new Uint8Array(buf); return crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},key,u.slice(12)); }
 async function get(url){ const r=await fetch(url,{cache:'no-cache'}); if(!r.ok) throw new Error('fetch '+url+' '+r.status); return r.arrayBuffer(); }
