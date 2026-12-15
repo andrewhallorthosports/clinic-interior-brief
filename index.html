@@ -36,7 +36,7 @@ button[disabled]{opacity:.6;cursor:progress}
 </form></div>
 <script>
 (function(){
-const VER="ca3cf793", SB="https://ttegfvklqnsdsyhmbhmn.supabase.co", SK="sb_publishable_QYQQDhVH2MNYjGJlgb3hOg_9DYWGLha";
+const VER="cfdf0f6c", SB="https://ttegfvklqnsdsyhmbhmn.supabase.co", SK="sb_publishable_QYQQDhVH2MNYjGJlgb3hOg_9DYWGLha";
 const $=id=>document.getElementById(id);
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 if(!(window.crypto&&crypto.subtle&&window.DecompressionStream)){ $('req').hidden=false; $('go').disabled=true; return; }
@@ -75,13 +75,13 @@ function step(n){ $('s1').hidden=n!==1; $('s2').hidden=n!==2; (n===1?$('em'):$('
 function say(t,err){ $('msg').style.color=err?'#a32a1e':'#59636a'; $('msg').textContent=t; }
 async function send(){ const e=$('em').value.trim().toLowerCase(); if(!e) return; EM=e; $('go').disabled=true; say('Sending your code…');
   try{ await call('/functions/v1/send-code',{email:e}); step(2); say('Check your inbox (and junk) for a six-digit code.'); }
-  catch(err){ say(err.status===403?'This email is not on the FCD Design list. Ask Andrew Hall or Ronan Kearney to add you.':(err.status===429?err.message:'The code could not be sent. Check your connection and try again.'),true); }
+  catch(err){ say(err.status===403?'This email is not on the FCD Design list. Ask the person who invited you to add you.':(err.status===429?err.message:'The code could not be sent. Check your connection and try again.'),true); }
   $('go').disabled=false; }
 async function verify(){ const c=$('code').value.replace(/\s/g,''); if(!c) return; $('go2').disabled=true; say('Signing in…');
   try{
     const j=await call('/auth/v1/verify',{type:'email',email:EM,token:c});
     try{ localStorage.setItem('fdbrief.sess',JSON.stringify({at:j.access_token,rt:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000,email:(j.user&&j.user.email)||EM})); localStorage.removeItem('fdbrief.me'); }catch(_){}
-    let k; try{ k=await call('/rest/v1/rpc/content_key',{},j.access_token); }catch(e2){ say('This account is not active. Ask Andrew Hall or Ronan Kearney.',true); $('go2').disabled=false; return; }
+    let k; try{ k=await call('/rest/v1/rpc/content_key',{},j.access_token); }catch(e2){ say('This account is not active. Ask the person who invited you.',true); $('go2').disabled=false; return; }
     const key=await crypto.subtle.importKey('raw',b64(k),{name:'AES-GCM'},true,['decrypt']);
     say('Opening…'); await open(key); remember(key,true);
   }catch(err){ $('go2').disabled=false; say(/expired|invalid|otp/i.test(err.message)?'That code did not work. Check it, or send a new one.':'Sign-in failed. Check your connection and try again.',true); }
